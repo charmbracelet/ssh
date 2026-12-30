@@ -309,7 +309,9 @@ func (srv *Server) Serve(l net.Listener) error {
 	}
 	var tempDelay time.Duration
 
-	srv.trackListener(l, true)
+	if !srv.trackListener(l, true) {
+		return ErrServerClosed
+	}
 	srv.started.Store(true)
 	defer srv.trackListener(l, false)
 	for {
@@ -581,7 +583,7 @@ func (srv *Server) closeListenersLocked() error {
 	return err
 }
 
-func (srv *Server) trackListener(ln net.Listener, add bool) {
+func (srv *Server) trackListener(ln net.Listener, add bool) bool {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 
@@ -589,10 +591,12 @@ func (srv *Server) trackListener(ln net.Listener, add bool) {
 		srv.listeners = make(map[net.Listener]struct{})
 	}
 	if add {
-		// If the *Server is being reused after a previous
-		// Close or Shutdown, reset its doneChan:
-		if len(srv.listeners) == 0 && len(srv.conns) == 0 {
-			srv.doneChan = nil
+		if srv.doneChan != nil {
+			select {
+			case <-srv.doneChan:
+				return false
+			default:
+			}
 		}
 		srv.listeners[ln] = struct{}{}
 		srv.listenerWg.Add(1)
@@ -600,6 +604,7 @@ func (srv *Server) trackListener(ln net.Listener, add bool) {
 		delete(srv.listeners, ln)
 		srv.listenerWg.Done()
 	}
+	return true
 }
 
 func (srv *Server) trackConn(c *gossh.ServerConn, add bool) {
