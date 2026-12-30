@@ -87,6 +87,28 @@ func TestServerShutdown(t *testing.T) {
 	}
 }
 
+func TestServerShutdownBeforeServe(t *testing.T) {
+	l := newLocalListener()
+	s := &Server{}
+	if err := s.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Serve(l); !errors.Is(err, ErrServerClosed) {
+		t.Fatalf("Serve after Shutdown = %v, want %v", err, ErrServerClosed)
+	}
+}
+
+func TestServerCloseBeforeServe(t *testing.T) {
+	l := newLocalListener()
+	s := &Server{}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Serve(l); !errors.Is(err, ErrServerClosed) {
+		t.Fatalf("Serve after Close = %v, want %v", err, ErrServerClosed)
+	}
+}
+
 func TestServerClose(t *testing.T) {
 	l := newLocalListener()
 	s := &Server{
